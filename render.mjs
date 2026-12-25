@@ -1,0 +1,73 @@
+import fs from 'node:fs';
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkFrontmatter from 'remark-frontmatter';
+import remarkMdx from 'remark-mdx';
+
+const source = fs.readFileSync('hello.airmd', 'utf8');
+const tree = unified().use(remarkParse).use(remarkFrontmatter).use(remarkMdx).parse(source);
+
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const text = n => n.value !== undefined ? esc(n.value) : (n.children ?? []).map(text).join('');
+const raw = n => esc(source.slice(n.position.start.offset, n.position.end.offset));
+const props = n => Object.fromEntries(n.attributes.map(a => [a.name, a.value?.value ?? a.value]));
+
+// 自己写的四则运算器：不使用 eval
+function calc(src, vars) {
+  const t = src.match(/\d+(\.\d+)?|[A-Za-z_]\w*|\S/g) || [];
+  let i = 0;
+  const factor = () => {
+    const x = t[i++];
+    if (x === '-') return -factor();
+    if (x === '(') { const v = expr(); return t[i++] === ')' ? v : NaN; }
+    if (/^\d/.test(x)) return Number(x);
+    return Object.hasOwn(vars, x) ? vars[x] : NaN;
+  };
+  const term = () => { let v = factor(); while (t[i] === '*' || t[i] === '/') v = t[i++] === '*' ? v * factor() : v / factor(); return v; };
+  const expr = () => { let v = term(); while (t[i] === '+' || t[i] === '-') v = t[i++] === '+' ? v + term() : v - term(); return v; };
+  const result = expr();
+  return i === t.length ? result : NaN;
+}
+
+const components = {
+  Checklist: (p, n) => '<ul style="list-style:none;padding:0">' +
+    (n.children.find(c => c.type === 'list')?.children ?? []).map(li => {
+      const t = text(li);
+      const done = /^\[[xX]\]/.test(t) ? ' checked' : '';
+      const box = '<input type="checkbox"' + done + ' onchange="parent.postMessage({line:' +
+        li.position.start.line + ',checked:this.checked},location.origin)"> ';
+      return '<li><label>' + box + t.replace(/^\[[ xX]\]\s*/, '') + '</label></li>';
+    }).join('') + '</ul>',
+  Slider: (p, n) => `<p><label>${esc(p.label)}：<b id="show-${esc(p.id)}"></b><br>
+<input type="range" onchange="parent.postMessage({line:${n.position.start.line},end:${n.position.end.line},value:Number(this.value)},location.origin)" data-var="${esc(p.id)}" min="${Number(p.min)}" max="${Number(p.max)}" step="${Number(p.step)}" value="${Number(p.value)}" style="width:320px"></label></p>`,
+  Metric: (p) => `<p>${esc(p.label)}：<strong data-expr="${esc(p.expr)}" style="font-size:28px"></strong></p>`,
+  Callout: (p, n) => `<aside style="border-left:4px solid #2563eb;background:#eff6ff;padding:12px;margin:16px 0">💡 ${text(n)}</aside>`,
+};
+
+const body = tree.children.filter(n => n.type !== 'yaml').map(n => {
+  if (n.type === 'heading') return `<h${n.depth}>${text(n)}</h${n.depth}>`;
+  if (n.type === 'paragraph') return `<p>${text(n)}</p>`;
+  if (n.type === 'mdxJsxFlowElement' && Object.hasOwn(components, n.name))
+    return components[n.name](props(n), n);
+  return `<pre>${raw(n)}</pre>`; // 降级：原样显示
+}).join('\n');
+
+const script = `<script>
+${calc.toString()}
+function update() {
+  const vars = {};
+  document.querySelectorAll('[data-var]').forEach(el => {
+    vars[el.dataset.var] = Number(el.value);
+    document.getElementById('show-' + el.dataset.var).textContent = el.value;
+  });
+  document.querySelectorAll('[data-expr]').forEach(el => {
+    const v = calc(el.dataset.expr, vars);
+    el.textContent = Number.isFinite(v) ? v.toLocaleString() : '公式有误';
+  });
+}
+document.addEventListener('input', update);
+update();
+</script>`;
+
+fs.writeFileSync('out.html', `<!doctype html><meta charset="utf-8">\n${body}\n${script}`);
+console.log('已生成 out.html');

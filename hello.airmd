@@ -1,0 +1,23 @@
+---
+airmd: "0.1"
+title: 存款计算器
+---
+
+# 100年能存多少啊啊啊？
+
+<Slider id="monthly" label="每月存入" min={100} max={5000} step={100} value={2700} />
+
+<Metric label="一年合计" expr="monthly * 12" />
+
+<Callout type="tip">
+先存钱，再消费。
+</Callout>
+
+<Callout type="tip">
+这是我在自己的编辑器里写的。啊啊啊
+</Callout>
+
+<Checklist>
+- [x] 存 1000 元
+- [ ] 记一笔账
+</Checklist>
