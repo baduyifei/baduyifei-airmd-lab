@@ -31,6 +31,15 @@ function calc(src, vars) {
 }
 
 const components = {
+  Timeline: (p, n) => {
+    const list = n.children.find(c => c.type === 'list');
+    if (!list) return '<pre>' + raw(n) + '</pre>';
+    return '<div style="margin:16px 0 16px 8px;border-left:2px solid #2563eb">' + list.children.map(li => {
+      const [time, ...rest] = text(li).split(/[|｜]/);
+      return '<div style="padding:0 0 14px 16px"><div style="font-size:13px;color:#2563eb;font-weight:700">' +
+        time.trim() + '</div><div>' + rest.join('|').trim() + '</div></div>';
+    }).join('') + '</div>';
+  },
   Tabs: (p, n) => {
     const list = n.children.filter(c => c.type === 'mdxJsxFlowElement' && c.name === 'Tab');
     if (!list.length) return '<pre>' + raw(n) + '</pre>';
