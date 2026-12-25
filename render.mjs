@@ -31,6 +31,20 @@ function calc(src, vars) {
 }
 
 const components = {
+  Chart: (p, n) => {
+    const t = n.children.find(c => c.type === 'table');
+    if (!t) return '<pre>' + raw(n) + '</pre>';
+    const rows = t.children.slice(1).map(row => {
+      const [name, value] = row.children.map(text);
+      return { name, value, num: Number(String(value).replace(/,/g, '')) || 0 };
+    });
+    const max = Math.max(1, ...rows.map(x => x.num));
+    return '<div style="max-width:480px;margin:16px 0">' + rows.map(x =>
+      '<div style="display:flex;align-items:center;gap:8px;margin:6px 0">' +
+      '<span style="width:64px">' + x.name + '</span>' +
+      '<div style="flex:1"><div style="height:18px;background:#2563eb;width:' + Math.max(0, x.num / max * 100) + '%"></div></div>' +
+      '<span style="width:64px;text-align:right">' + x.value + '</span></div>').join('') + '</div>';
+  },
   DataTable: (p, n) => {
     const t = n.children.find(c => c.type === 'table');
     if (!t) return '<pre>' + raw(n) + '</pre>';
