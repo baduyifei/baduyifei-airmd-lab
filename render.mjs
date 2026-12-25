@@ -31,6 +31,22 @@ function calc(src, vars) {
 }
 
 const components = {
+  Tabs: (p, n) => {
+    const list = n.children.filter(c => c.type === 'mdxJsxFlowElement' && c.name === 'Tab');
+    if (!list.length) return '<pre>' + raw(n) + '</pre>';
+    const inner = c => {
+      if (c.type === 'mdxJsxFlowElement' && Object.hasOwn(components, c.name)) return components[c.name](props(c), c);
+      if (c.type === 'heading') return '<h' + c.depth + '>' + text(c) + '</h' + c.depth + '>';
+      if (c.type === 'paragraph') return '<p>' + text(c) + '</p>';
+      return '<pre>' + raw(c) + '</pre>';
+    };
+    const buttons = list.map((t, i) => '<button type="button" data-tab="' + i +
+      '" style="padding:6px 16px;margin-right:4px;cursor:pointer;font-weight:' + (i ? 400 : 700) + '">' +
+      esc(props(t).label ?? i + 1) + '</button>').join('');
+    const panels = list.map((t, i) => '<div data-panel' + (i ? ' hidden' : '') + '>' +
+      t.children.map(inner).join('') + '</div>').join('');
+    return '<div data-tabs style="margin:16px 0">' + buttons + panels + '</div>';
+  },
   Chart: (p, n) => {
     const t = n.children.find(c => c.type === 'table');
     if (!t) return '<pre>' + raw(n) + '</pre>';
@@ -102,6 +118,13 @@ document.addEventListener('click', e => {
     const both = x && y && !isNaN(num(x)) && !isNaN(num(y));
     return dir * (both ? num(x) - num(y) : x.localeCompare(y, 'zh'));
   }).forEach(row => body.appendChild(row));
+});
+document.addEventListener('click', e => {
+  const button = e.target.closest('button[data-tab]');
+  if (!button) return;
+  const box = button.parentElement;
+  box.querySelectorAll(':scope > [data-panel]').forEach((panel, i) => panel.hidden = i !== Number(button.dataset.tab));
+  box.querySelectorAll(':scope > button').forEach(b => b.style.fontWeight = b === button ? 700 : 400);
 });
 document.addEventListener('input', update);
 update();
