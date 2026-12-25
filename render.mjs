@@ -3,9 +3,10 @@ import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkMdx from 'remark-mdx';
+import remarkGfm from 'remark-gfm';
 
 const source = fs.readFileSync('hello.airmd', 'utf8');
-const tree = unified().use(remarkParse).use(remarkFrontmatter).use(remarkMdx).parse(source);
+const tree = unified().use(remarkParse).use(remarkFrontmatter).use(remarkMdx).use(remarkGfm).parse(source);
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const text = n => n.value !== undefined ? esc(n.value) : (n.children ?? []).map(text).join('');
@@ -30,10 +31,19 @@ function calc(src, vars) {
 }
 
 const components = {
+  DataTable: (p, n) => {
+    const t = n.children.find(c => c.type === 'table');
+    if (!t) return '<pre>' + raw(n) + '</pre>';
+    const [head, ...rows] = t.children;
+    const cells = (row, tag) => '<tr>' + row.children.map(c =>
+      '<' + tag + ' style="border:1px solid #ddd;padding:6px 16px;cursor:pointer">' + text(c) + '</' + tag + '>').join('') + '</tr>';
+    return '<table data-sortable style="border-collapse:collapse;margin:16px 0"><thead>' + cells(head, 'th') +
+      '</thead><tbody>' + rows.map(row => cells(row, 'td')).join('') + '</tbody></table>';
+  },
   Checklist: (p, n) => '<ul style="list-style:none;padding:0">' +
     (n.children.find(c => c.type === 'list')?.children ?? []).map(li => {
       const t = text(li);
-      const done = /^\[[xX]\]/.test(t) ? ' checked' : '';
+      const done = li.checked || /^\[[xX]\]/.test(t) ? ' checked' : '';
       const box = '<input type="checkbox"' + done + ' onchange="parent.postMessage({line:' +
         li.position.start.line + ',checked:this.checked},location.origin)"> ';
       return '<li><label>' + box + t.replace(/^\[[ xX]\]\s*/, '') + '</label></li>';
@@ -65,6 +75,20 @@ function update() {
     el.textContent = Number.isFinite(v) ? v.toLocaleString() : '公式有误';
   });
 }
+document.addEventListener('click', e => {
+  const th = e.target.closest('table[data-sortable] th');
+  if (!th) return;
+  const body = th.closest('table').tBodies[0];
+  const col = th.cellIndex;
+  const dir = th.dataset.dir === 'asc' ? -1 : 1;
+  th.dataset.dir = dir === 1 ? 'asc' : 'desc';
+  const num = s => Number(s.replace(/,/g, ''));
+  [...body.rows].sort((a, b) => {
+    const x = a.cells[col]?.textContent ?? '', y = b.cells[col]?.textContent ?? '';
+    const both = x && y && !isNaN(num(x)) && !isNaN(num(y));
+    return dir * (both ? num(x) - num(y) : x.localeCompare(y, 'zh'));
+  }).forEach(row => body.appendChild(row));
+});
 document.addEventListener('input', update);
 update();
 </script>`;
